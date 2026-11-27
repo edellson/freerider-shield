@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useLedger } from '@/context/LedgerContext';
-import { COMPREHENSION_QUESTIONS } from '@/data/mockProject';
+import { getQuestionsForMember } from '@/lib/comprehensionBank';
+import type { ComprehensionResult, Milestone, TeamMember } from '@/types/ledger';
 import {
   Timer,
   ShieldAlert,
@@ -17,19 +18,35 @@ import {
 const GATE_DURATION_SECONDS = 90;
 const MIN_ANSWER_CHARS = 10;
 
-export default function ComprehensionView() {
-  const {
-    activeRole,
-    activeMember,
-    members,
-    comprehensionResults,
-    submitComprehensionGate,
-    resetComprehensionGateForMember,
-    setCurrentView,
-  } = useLedger();
+interface StudentGateProps {
+  targetMemberId: string;
+  activeMember: TeamMember | null;
+  members: TeamMember[];
+  milestones: Milestone[];
+  comprehensionResults: Record<string, ComprehensionResult>;
+  submitComprehensionGate: (memberId: string, result: ComprehensionResult) => void;
+  resetComprehensionGateForMember: (memberId: string) => void;
+  onExit: () => void;
+  onOpenReceipt: () => void;
+}
 
-  const targetMemberId = activeMember?.id ?? 'andi';
+function StudentComprehensionGate({
+  targetMemberId,
+  activeMember,
+  members,
+  milestones,
+  comprehensionResults,
+  submitComprehensionGate,
+  resetComprehensionGateForMember,
+  onExit,
+  onOpenReceipt,
+}: StudentGateProps) {
   const existingResult = comprehensionResults[targetMemberId] ?? null;
+
+  const { questions, assignedSectionsLabel } = useMemo(
+    () => getQuestionsForMember(targetMemberId, milestones),
+    [targetMemberId, milestones]
+  );
 
   const [timeLeft, setTimeLeft] = useState<number>(GATE_DURATION_SECONDS);
   const [isRunning, setIsRunning] = useState<boolean>(false);
@@ -44,7 +61,6 @@ export default function ComprehensionView() {
     latestExamRef.current = { typedChars, pasteAttempts, answers, targetMemberId };
   }, [typedChars, pasteAttempts, answers, targetMemberId]);
 
-  // Countdown tick + real timeout failure handling inside the interval callback
   useEffect(() => {
     if (!isRunning || existingResult !== null) return;
     const interval = window.setInterval(() => {
@@ -76,87 +92,6 @@ export default function ComprehensionView() {
       if (alertTimeoutRef.current) clearTimeout(alertTimeoutRef.current);
     };
   }, []);
-
-  // Lecturer View: inspect all 4 members' comprehension transcripts & results
-  if (activeRole === 'lecturer') {
-    return (
-      <div className="flex flex-col gap-6">
-        <div
-          className="flex flex-wrap items-center justify-between gap-4 pb-4"
-          style={{ borderBottom: 'var(--rule-ink) solid var(--color-rule-ink)' }}
-        >
-          <button
-            type="button"
-            onClick={() => setCurrentView('receipt')}
-            className="btn-link whitespace-nowrap"
-          >
-            <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-            <span>Back to receipt</span>
-          </button>
-          <span className="status-tag">Lecturer transcript audit</span>
-        </div>
-
-        <section
-          className="flex flex-col gap-5 p-6"
-          style={{
-            backgroundColor: 'var(--color-paper)',
-            borderTop: 'var(--rule-ink) solid var(--color-rule-ink)',
-            borderBottom: 'var(--rule-ink) solid var(--color-rule-ink)',
-          }}
-        >
-          <div className="flex flex-col gap-1">
-            <h1>90-second gate transcripts</h1>
-            <p className="view-subtitle">
-              Review each student’s timed comprehension responses, typing cadence, and blocked clipboard attempts.
-            </p>
-          </div>
-
-          <div className="ledger-table-wrap">
-            <table className="ledger-table">
-              <thead>
-                <tr>
-                  <th>Student</th>
-                  <th>Status</th>
-                  <th>Cadence / Paste</th>
-                  <th>Recorded summary</th>
-                </tr>
-              </thead>
-              <tbody>
-                {members.map((m) => {
-                  const res = comprehensionResults[m.id];
-                  return (
-                    <tr key={m.id} className={m.quizStatus === 'FAILED' ? 'is-flagged' : ''}>
-                      <td className="font-medium">{m.name}</td>
-                      <td>
-                        <span
-                          className={`status-tag ${m.quizStatus === 'PASSED'
-                            ? 'status-tag--success'
-                            : m.quizStatus === 'FAILED'
-                              ? 'status-tag--danger'
-                              : 'status-tag--warning'
-                            }`}
-                        >
-                          {m.quizStatus}
-                        </span>
-                      </td>
-                      <td className="num text-xs">
-                        {res ? `${res.elapsedSeconds}s, ${res.cpm} CPM, ${res.pasteAttempts} paste` : 'Not attempted'}
-                      </td>
-                      <td className="text-xs" style={{ color: 'var(--color-ink-2)' }}>
-                        {res
-                          ? res.failureReason ?? res.answers.q1
-                          : 'Awaiting student completion'}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      </div>
-    );
-  }
 
   const formatClock = (seconds: number) => {
     const mins = Math.floor(seconds / 60);
@@ -194,8 +129,8 @@ export default function ComprehensionView() {
 
   const handleFillSampleAnswers = () => {
     ensureTimerStarted();
-    const q1Sample = COMPREHENSION_QUESTIONS[0].sampleAnswer;
-    const q2Sample = COMPREHENSION_QUESTIONS[1].sampleAnswer;
+    const q1Sample = questions[0]?.sampleAnswer ?? '';
+    const q2Sample = questions[1]?.sampleAnswer ?? '';
     setAnswers({ q1: q1Sample, q2: q2Sample });
     setTypedChars(q1Sample.length + q2Sample.length);
   };
@@ -239,24 +174,20 @@ export default function ComprehensionView() {
 
   return (
     <div className="flex flex-col gap-6">
-      {/* Top Focus Strip with Explicit Exit Control */}
       <div
         className="flex flex-wrap items-center justify-between gap-4 pb-4"
         style={{ borderBottom: 'var(--rule-ink) solid var(--color-rule-ink)' }}
       >
-        <button
-          type="button"
-          onClick={() => setCurrentView('workspace')}
-          className="btn-link whitespace-nowrap"
-        >
+        <button type="button" onClick={onExit} className="btn-link whitespace-nowrap">
           <ArrowLeft className="w-4 h-4" aria-hidden="true" />
           <span>Exit focus mode</span>
         </button>
 
         <div className="flex flex-wrap items-center gap-3">
           <span
-            className={`status-tag num ${timeLeft <= 20 ? 'status-tag--danger' : 'status-tag--warning'
-              }`}
+            className={`status-tag num ${
+              timeLeft <= 20 ? 'status-tag--danger' : 'status-tag--warning'
+            }`}
           >
             <Timer className="w-3.5 h-3.5" aria-hidden="true" />
             <span>{formatClock(timeLeft)}</span>
@@ -301,7 +232,6 @@ export default function ComprehensionView() {
         </div>
       </div>
 
-      {/* Live Clipboard Block Warning */}
       <div aria-live="assertive">
         {pasteAlertVisible && (
           <div
@@ -313,15 +243,15 @@ export default function ComprehensionView() {
         )}
       </div>
 
-      {/* Completed Result View */}
       {existingResult !== null ? (
         <section
           aria-label="Comprehension verification result"
           className="flex flex-col gap-6 p-6"
           style={{
             backgroundColor: 'var(--color-paper)',
-            borderTop: `var(--rule-ink) solid ${existingResult.passed ? 'var(--color-success)' : 'var(--color-error)'
-              }`,
+            borderTop: `var(--rule-ink) solid ${
+              existingResult.passed ? 'var(--color-success)' : 'var(--color-error)'
+            }`,
             borderBottom: 'var(--rule-ink) solid var(--color-rule-ink)',
           }}
         >
@@ -346,7 +276,8 @@ export default function ComprehensionView() {
                   : 'Comprehension gate flagged'}
               </h1>
               <p className="view-subtitle">
-                {activeMember?.name ?? 'Andi Pratama'}’s verification status is recorded as{' '}
+                {activeMember?.name ?? 'Andi Pratama'}’s verification for{' '}
+                <strong>{assignedSectionsLabel}</strong> is recorded as{' '}
                 <strong>{existingResult.passed ? 'PASSED' : 'FAILED'}</strong> and synced to the Lecturer Receipt.
               </p>
             </div>
@@ -357,6 +288,7 @@ export default function ComprehensionView() {
               <thead>
                 <tr>
                   <th>Member</th>
+                  <th>Assigned sections</th>
                   <th>Gate status</th>
                   <th>Session record</th>
                 </tr>
@@ -364,19 +296,24 @@ export default function ComprehensionView() {
               <tbody>
                 {members.map((m) => {
                   const res = comprehensionResults[m.id];
+                  const mapped = getQuestionsForMember(m.id, milestones);
                   return (
                     <tr key={m.id} className={m.quizStatus === 'FAILED' ? 'is-flagged' : ''}>
                       <td className="font-medium">
                         {m.name} {m.id === targetMemberId ? '(You)' : ''}
                       </td>
+                      <td className="text-xs" style={{ color: 'var(--color-ink-2)' }}>
+                        {mapped.assignedSectionsLabel}
+                      </td>
                       <td>
                         <span
-                          className={`status-tag ${m.quizStatus === 'PASSED'
-                            ? 'status-tag--success'
-                            : m.quizStatus === 'FAILED'
+                          className={`status-tag ${
+                            m.quizStatus === 'PASSED'
+                              ? 'status-tag--success'
+                              : m.quizStatus === 'FAILED'
                               ? 'status-tag--danger'
                               : 'status-tag--warning'
-                            }`}
+                          }`}
                         >
                           {m.quizStatus}
                         </span>
@@ -396,7 +333,7 @@ export default function ComprehensionView() {
           <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
-              onClick={() => setCurrentView('receipt')}
+              onClick={onOpenReceipt}
               className="btn-primary whitespace-nowrap"
             >
               Open lecturer receipt
@@ -424,10 +361,11 @@ export default function ComprehensionView() {
             <div className="flex flex-col gap-1">
               <h1>90-second comprehension gate</h1>
               <p className="text-sm font-medium" style={{ color: 'var(--color-accent)' }}>
-                Active student: {activeMember?.name ?? 'Andi Pratama'} (Claimed section: Ch. 3 System Methodology)
+                Active student: {activeMember?.name ?? 'Andi Pratama'} (Assigned sections:{' '}
+                {assignedSectionsLabel})
               </p>
               <p className="text-xs" style={{ color: 'var(--color-muted)' }}>
-                Sample validation questions (live server-side LLM synthesis reserved for Final Day build).
+                Questions are dynamically mapped to this student’s assigned and taken-over milestones. Live server-side LLM synthesis is reserved for Final Day.
               </p>
             </div>
 
@@ -444,7 +382,7 @@ export default function ComprehensionView() {
             className="flex flex-col"
             style={{ borderTop: 'var(--rule-hair) solid var(--color-rule)' }}
           >
-            {COMPREHENSION_QUESTIONS.map((q) => {
+            {questions.map((q) => {
               const val = answers[q.id];
               const valid = val.trim().length >= MIN_ANSWER_CHARS;
               return (
@@ -458,7 +396,7 @@ export default function ComprehensionView() {
                     style={{ color: 'var(--color-muted)' }}
                   >
                     <span>
-                      Question {q.number} of {COMPREHENSION_QUESTIONS.length} ({q.sectionRef})
+                      Question {q.number} of {questions.length} ({q.sectionRef})
                     </span>
                     <span className="num">{q.weightLabel}</span>
                   </div>
@@ -515,5 +453,123 @@ export default function ComprehensionView() {
         </form>
       )}
     </div>
+  );
+}
+
+export default function ComprehensionView() {
+  const {
+    activeRole,
+    activeMember,
+    members,
+    milestones,
+    comprehensionResults,
+    submitComprehensionGate,
+    resetComprehensionGateForMember,
+    setCurrentView,
+  } = useLedger();
+
+  const targetMemberId = activeMember?.id ?? 'andi';
+
+  if (activeRole === 'lecturer') {
+    return (
+      <div className="flex flex-col gap-6">
+        <div
+          className="flex flex-wrap items-center justify-between gap-4 pb-4"
+          style={{ borderBottom: 'var(--rule-ink) solid var(--color-rule-ink)' }}
+        >
+          <button
+            type="button"
+            onClick={() => setCurrentView('receipt')}
+            className="btn-link whitespace-nowrap"
+          >
+            <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+            <span>Back to receipt</span>
+          </button>
+          <span className="status-tag">Lecturer transcript audit</span>
+        </div>
+
+        <section
+          className="flex flex-col gap-5 p-6"
+          style={{
+            backgroundColor: 'var(--color-paper)',
+            borderTop: 'var(--rule-ink) solid var(--color-rule-ink)',
+            borderBottom: 'var(--rule-ink) solid var(--color-rule-ink)',
+          }}
+        >
+          <div className="flex flex-col gap-1">
+            <h1>90-second gate transcripts</h1>
+            <p className="view-subtitle">
+              Each student is tested specifically on their assigned or taken-over milestones. Review timed responses, typing cadence, and blocked clipboard attempts below.
+            </p>
+          </div>
+
+          <div className="ledger-table-wrap">
+            <table className="ledger-table">
+              <thead>
+                <tr>
+                  <th>Student</th>
+                  <th>Tested sections</th>
+                  <th>Status</th>
+                  <th>Cadence / Paste</th>
+                  <th>Recorded summary</th>
+                </tr>
+              </thead>
+              <tbody>
+                {members.map((m) => {
+                  const res = comprehensionResults[m.id];
+                  const mapped = getQuestionsForMember(m.id, milestones);
+                  return (
+                    <tr key={m.id} className={m.quizStatus === 'FAILED' ? 'is-flagged' : ''}>
+                      <td className="font-medium">{m.name}</td>
+                      <td className="text-xs" style={{ color: 'var(--color-ink-2)' }}>
+                        {mapped.assignedSectionsLabel}
+                      </td>
+                      <td>
+                        <span
+                          className={`status-tag ${
+                            m.quizStatus === 'PASSED'
+                              ? 'status-tag--success'
+                              : m.quizStatus === 'FAILED'
+                              ? 'status-tag--danger'
+                              : 'status-tag--warning'
+                          }`}
+                        >
+                          {m.quizStatus}
+                        </span>
+                      </td>
+                      <td className="num text-xs">
+                        {res
+                          ? `${res.elapsedSeconds}s, ${res.cpm} CPM, ${res.pasteAttempts} paste`
+                          : 'Not attempted'}
+                      </td>
+                      <td className="text-xs" style={{ color: 'var(--color-ink-2)' }}>
+                        {res
+                          ? res.failureReason ?? res.answers.q1
+                          : 'Awaiting student completion'}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    );
+  }
+
+  return (
+    <StudentComprehensionGate
+      key={targetMemberId}
+      targetMemberId={targetMemberId}
+      activeMember={activeMember}
+      members={members}
+      milestones={milestones}
+      comprehensionResults={comprehensionResults}
+      submitComprehensionGate={submitComprehensionGate}
+      resetComprehensionGateForMember={resetComprehensionGateForMember}
+      onExit={() => setCurrentView('workspace')}
+      onOpenReceipt={() => setCurrentView('receipt')}
+    />
   );
 }

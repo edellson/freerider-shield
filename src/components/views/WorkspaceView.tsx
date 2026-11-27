@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { useLedger } from '@/context/LedgerContext';
-import type { AuthorColorKey } from '@/types/ledger';
+import type { AuthorColorKey, ProofArtifactKind } from '@/types/ledger';
 import { countWords } from '@/lib/textSurvival';
 import {
   AlertTriangle,
@@ -12,6 +12,11 @@ import {
   Ban,
   Undo2,
   Plus,
+  Paperclip,
+  Link2,
+  FileText,
+  Trash2,
+  ExternalLink,
 } from 'lucide-react';
 
 const AUTHOR_SEGMENT_CLASS: Record<AuthorColorKey, string> = {
@@ -41,11 +46,14 @@ export default function WorkspaceView() {
     activeMember,
     members,
     chapters,
+    proofArtifacts,
     hasSimulatedDiff,
     toggleRevisionDiff,
     addDraftParagraph,
     editDraftParagraph,
     toggleRejectParagraph,
+    addProofArtifact,
+    removeProofArtifact,
   } = useLedger();
 
   const [activeChapterId, setActiveChapterId] = useState<string>('ch3');
@@ -55,12 +63,24 @@ export default function WorkspaceView() {
   const [composerText, setComposerText] = useState<string>('');
   const [composerWasPasted, setComposerWasPasted] = useState<boolean>(false);
 
+  // Supporting proof artifact state (files & external links)
+  const [artifactKind, setArtifactKind] = useState<ProofArtifactKind>('FILE');
+  const [artifactTitle, setArtifactTitle] = useState<string>('');
+  const [artifactDesc, setArtifactDesc] = useState<string>('');
+  const [artifactUrl, setArtifactUrl] = useState<string>('');
+  const [selectedFileName, setSelectedFileName] = useState<string>('');
+  const [selectedFileSize, setSelectedFileSize] = useState<string>('');
+  const [selectedPreviewUrl, setSelectedPreviewUrl] = useState<string | undefined>(undefined);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
   // Inline paragraph edit state
   const [editingParaId, setEditingParaId] = useState<string | null>(null);
   const [editDraftText, setEditDraftText] = useState<string>('');
 
   const activeChapter =
     chapters.find((c) => c.id === activeChapterId) ?? chapters[2] ?? chapters[0];
+
+  const chapterArtifacts = proofArtifacts.filter((a) => a.chapterId === activeChapter.id);
 
   const visibleParagraphs = activeChapter.paragraphs.filter(
     (p) => !p.onlyAfterDiff || hasSimulatedDiff
@@ -104,6 +124,56 @@ export default function WorkspaceView() {
     editDraftParagraph(activeChapter.id, paraId, editDraftText);
     setEditingParaId(null);
     setEditDraftText('');
+  };
+
+  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setSelectedFileName(file.name);
+    const kb = Math.max(1, Math.round(file.size / 1024));
+    setSelectedFileSize(kb >= 1024 ? `${(kb / 1024).toFixed(1)} MB` : `${kb} KB`);
+    if (!artifactTitle.trim()) {
+      setArtifactTitle(file.name.replace(/\.[^.]+$/, ''));
+    }
+    if (file.type.startsWith('image/') && file.size <= 512 * 1024) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === 'string') {
+          setSelectedPreviewUrl(reader.result);
+        }
+      };
+      reader.readAsDataURL(file);
+    } else {
+      setSelectedPreviewUrl(undefined);
+    }
+  };
+
+  const handleAttachProof = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!artifactTitle.trim()) return;
+    if (artifactKind === 'FILE' && !selectedFileName) return;
+    if (artifactKind === 'LINK' && !artifactUrl.trim()) return;
+
+    addProofArtifact({
+      chapterId: activeChapter.id,
+      kind: artifactKind,
+      title: artifactTitle,
+      description: artifactDesc,
+      fileName: artifactKind === 'FILE' ? selectedFileName : undefined,
+      fileSizeLabel: artifactKind === 'FILE' ? selectedFileSize : undefined,
+      url: artifactKind === 'LINK' ? artifactUrl.trim() : undefined,
+      previewDataUrl: artifactKind === 'FILE' ? selectedPreviewUrl : undefined,
+    });
+
+    setArtifactTitle('');
+    setArtifactDesc('');
+    setArtifactUrl('');
+    setSelectedFileName('');
+    setSelectedFileSize('');
+    setSelectedPreviewUrl(undefined);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
   };
 
   return (
@@ -374,6 +444,223 @@ export default function WorkspaceView() {
                 </span>
               </div>
             </form>
+
+            {/* Supporting Proof Artifacts (Files & External Links) */}
+            <div
+              className="flex flex-col gap-4 pt-5"
+              style={{ borderTop: 'var(--rule-ink) solid var(--color-rule-ink)' }}
+            >
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <div className="flex flex-col gap-0.5">
+                  <h3 className="section-heading">
+                    Supporting proof artifacts ({chapterArtifacts.length} attached to{' '}
+                    {activeChapter.code})
+                  </h3>
+                  <p className="section-caption">
+                    Attach diagrams, datasets, PDFs, or code links so non-prose deliverables surface in the Lecturer Receipt Audit drawer.
+                  </p>
+                </div>
+              </div>
+
+              {chapterArtifacts.length > 0 ? (
+                <div
+                  className="flex flex-col"
+                  style={{ borderTop: 'var(--rule-hair) solid var(--color-rule)' }}
+                >
+                  {chapterArtifacts.map((art) => (
+                    <div
+                      key={art.id}
+                      className="flex flex-wrap items-start justify-between gap-4 py-3"
+                      style={{ borderBottom: 'var(--rule-hair) solid var(--color-rule)' }}
+                    >
+                      <div className="flex items-start gap-3 min-w-0 flex-1">
+                        {art.kind === 'FILE' ? (
+                          <FileText
+                            className="w-4 h-4 shrink-0 mt-0.5"
+                            style={{ color: 'var(--color-accent)' }}
+                            aria-hidden="true"
+                          />
+                        ) : (
+                          <Link2
+                            className="w-4 h-4 shrink-0 mt-0.5"
+                            style={{ color: 'var(--color-accent)' }}
+                            aria-hidden="true"
+                          />
+                        )}
+                        <div className="flex flex-col gap-1 min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-sm font-medium">{art.title}</span>
+                            <span className="status-tag">{art.kind === 'FILE' ? 'File' : 'Link'}</span>
+                          </div>
+                          <p className="text-xs" style={{ color: 'var(--color-ink-2)' }}>
+                            {art.description}
+                          </p>
+                          <div className="flex flex-wrap items-center gap-3 text-xs num">
+                            <span style={{ color: 'var(--color-muted)' }}>
+                              By {art.authorName}, {art.createdAtLabel}
+                            </span>
+                            {art.kind === 'FILE' && art.fileName && (
+                              <span style={{ color: 'var(--color-ink-2)' }}>
+                                {art.fileName} ({art.fileSizeLabel ?? 'local'})
+                              </span>
+                            )}
+                            {art.kind === 'LINK' && art.url && (
+                              <a
+                                href={art.url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1"
+                                style={{ color: 'var(--color-accent)' }}
+                              >
+                                <span className="truncate max-w-[280px]">{art.url}</span>
+                                <ExternalLink className="w-3 h-3 shrink-0" aria-hidden="true" />
+                              </a>
+                            )}
+                          </div>
+                          {art.previewDataUrl && (
+                            <img
+                              src={art.previewDataUrl}
+                              alt={art.title}
+                              style={{
+                                maxWidth: '220px',
+                                maxHeight: '120px',
+                                objectFit: 'cover',
+                                marginTop: 'var(--space-xs)',
+                                border: 'var(--rule-hair) solid var(--color-rule-ink)',
+                              }}
+                            />
+                          )}
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => removeProofArtifact(art.id)}
+                        className="btn-link whitespace-nowrap"
+                        style={{
+                          minHeight: '28px',
+                          fontSize: 'var(--text-xs)',
+                          color: 'var(--color-error)',
+                        }}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Remove</span>
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs" style={{ color: 'var(--color-muted)' }}>
+                  No supporting files or links attached to {activeChapter.code} yet.
+                </p>
+              )}
+
+              <form onSubmit={handleAttachProof} className="paper-well flex flex-col gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <span className="text-sm font-medium">
+                    Attach supporting evidence to {activeChapter.code}
+                  </span>
+                  <div role="group" aria-label="Proof attachment type" className="segmented">
+                    <button
+                      type="button"
+                      aria-pressed={artifactKind === 'FILE'}
+                      onClick={() => setArtifactKind('FILE')}
+                      className="segmented-btn"
+                    >
+                      Upload file
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={artifactKind === 'LINK'}
+                      onClick={() => setArtifactKind('LINK')}
+                      className="segmented-btn"
+                    >
+                      Attach link
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="flex flex-col gap-1">
+                    <label htmlFor="proof-title" className="text-xs font-medium">
+                      Artifact title
+                    </label>
+                    <input
+                      id="proof-title"
+                      type="text"
+                      required
+                      value={artifactTitle}
+                      onChange={(e) => setArtifactTitle(e.target.value)}
+                      placeholder="Example: Raft WAL sequence diagram"
+                      className="field-input text-sm"
+                    />
+                  </div>
+
+                  {artifactKind === 'FILE' ? (
+                    <div className="flex flex-col gap-1">
+                      <label htmlFor="proof-file" className="text-xs font-medium">
+                        Select file (PDF, PNG, JPG, CSV, ZIP, code)
+                      </label>
+                      <input
+                        ref={fileInputRef}
+                        id="proof-file"
+                        type="file"
+                        accept=".pdf,.png,.jpg,.jpeg,.webp,.csv,.xlsx,.zip,.txt,.md,.py,.ts,.tsx,.js"
+                        onChange={handleFileSelect}
+                        className="field-input text-xs"
+                        style={{ paddingBlock: '6px' }}
+                      />
+                    </div>
+                  ) : (
+                    <div className="flex flex-col gap-1">
+                      <label htmlFor="proof-url" className="text-xs font-medium">
+                        External proof URL (GitHub PR, Figma, Colab, dataset)
+                      </label>
+                      <input
+                        id="proof-url"
+                        type="url"
+                        required
+                        value={artifactUrl}
+                        onChange={(e) => setArtifactUrl(e.target.value)}
+                        placeholder="https://github.com/team/repo/pull/14"
+                        className="field-input text-sm"
+                      />
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex flex-col gap-1">
+                  <label htmlFor="proof-desc" className="text-xs font-medium">
+                    Short evidence note
+                  </label>
+                  <input
+                    id="proof-desc"
+                    type="text"
+                    value={artifactDesc}
+                    onChange={(e) => setArtifactDesc(e.target.value)}
+                    placeholder="What does this file or link prove for this chapter?"
+                    className="field-input text-sm"
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <button
+                    type="submit"
+                    disabled={
+                      !artifactTitle.trim() ||
+                      (artifactKind === 'FILE' ? !selectedFileName : !artifactUrl.trim())
+                    }
+                    className="btn-secondary whitespace-nowrap"
+                  >
+                    <Paperclip className="w-4 h-4" aria-hidden="true" />
+                    <span>{artifactKind === 'FILE' ? 'Attach file proof' : 'Attach link proof'}</span>
+                  </button>
+                  <span className="text-xs" style={{ color: 'var(--color-muted)' }}>
+                    Logged to SHA-256 trail (stored locally in Phase 1; cloud object storage in Phase 2)
+                  </span>
+                </div>
+              </form>
+            </div>
           </div>
 
           {/* Bottom Quick-Demo Diff Bar */}

@@ -3,11 +3,16 @@ import type {
   Milestone,
   AuditLogEntry,
   ChapterDocument,
-  ComprehensionQuestion,
   PeerTokenSubmission,
   ComprehensionResult,
+  ProofArtifact,
 } from '../types/ledger';
 import { computeChainedAuditHash } from '../lib/auditHash';
+export {
+  CHAPTER_COMPREHENSION_BANK,
+  COMPREHENSION_QUESTIONS,
+  getQuestionsForMember,
+} from '../lib/comprehensionBank';
 
 export const PROJECT_METADATA = {
   courseCode: 'CS301',
@@ -478,25 +483,51 @@ export const CHAPTER_DOCUMENTS: ChapterDocument[] = [
   },
 ];
 
-export const COMPREHENSION_QUESTIONS: ComprehensionQuestion[] = [
+export const INITIAL_PROOF_ARTIFACTS: ProofArtifact[] = [
   {
-    id: 'q1',
-    number: 1,
-    weightLabel: '50% weight',
-    sectionRef: 'Ch. 3 System Methodology',
-    prompt:
-      'Why did your team select a relational PostgreSQL schema over a NoSQL document store for recording milestone takeover logs?',
-    sampleAnswer:
-      'PostgreSQL enforces strict ACID transactions, foreign-key integrity, and deterministic ordering so milestone takeover timestamps, reassigned credit weights, and hash-chained audit logs cannot be corrupted or forked under concurrent updates.',
+    id: 'art-1',
+    chapterId: 'ch1',
+    authorId: 'andi',
+    authorName: 'Andi Pratama',
+    kind: 'LINK',
+    title: 'System boundary specification & failure assumptions',
+    description: 'Architecture decision record defining the 5-node crash-recovery scope.',
+    url: 'https://github.com/cs301-team/raft-kv/blob/main/docs/adr-01-scope.md',
+    createdAtLabel: 'Nov 11, 2026',
   },
   {
-    id: 'q2',
-    number: 2,
-    weightLabel: '50% weight',
-    sectionRef: 'Ch. 3 Verification Engine',
-    prompt:
-      'How does the net text survival metric prevent last-minute copy-paste dumping from inflating a student’s contribution score?',
-    sampleAnswer:
-      'Net text survival only credits characters that persist into the final report after peer revisions. Low-substance text pasted right before a deadline gets deleted or rewritten by teammates, reducing the dumper’s surviving share and triggering an anomaly flag.',
+    id: 'art-2',
+    chapterId: 'ch2',
+    authorId: 'budi',
+    authorName: 'Budi Santoso',
+    kind: 'FILE',
+    title: 'Paxos vs. Raft vs. PBFT comparison matrix',
+    description: 'Structured literature matrix comparing message complexity and failover guarantees.',
+    fileName: 'consensus-comparison-matrix.pdf',
+    fileSizeLabel: '418 KB',
+    createdAtLabel: 'Nov 15, 2026',
+  },
+  {
+    id: 'art-3',
+    chapterId: 'ch3',
+    authorId: 'andi',
+    authorName: 'Andi Pratama',
+    kind: 'FILE',
+    title: 'PostgreSQL append-only WAL & RPC sequence diagram',
+    description: 'State-machine replication diagram authored during Ch. 3 recovery.',
+    fileName: 'raft-wal-architecture.png',
+    fileSizeLabel: '264 KB',
+    createdAtLabel: 'Nov 19, 2026',
+  },
+  {
+    id: 'art-4',
+    chapterId: 'ch4',
+    authorId: 'citra',
+    authorName: 'Citra Dewi',
+    kind: 'LINK',
+    title: 'YCSB Workload A latency & SIGKILL failover benchmark repo',
+    description: 'Reproducible benchmark harness and raw p99 latency CSV measurements.',
+    url: 'https://github.com/cs301-team/raft-kv/tree/main/benchmarks',
+    createdAtLabel: 'Nov 19, 2026',
   },
 ];

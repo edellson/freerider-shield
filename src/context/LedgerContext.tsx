@@ -22,6 +22,8 @@ import type {
   ComprehensionResult,
   WeightPresetId,
   LecturerGradeOverride,
+  ProofArtifact,
+  ProofArtifactKind,
 } from '@/types/ledger';
 import {
   INITIAL_MEMBERS,
@@ -29,6 +31,7 @@ import {
   INITIAL_ACTIVITY_LOGS,
   INITIAL_ALL_PEER_SUBMISSIONS,
   INITIAL_COMPREHENSION_RESULTS,
+  INITIAL_PROOF_ARTIFACTS,
   CHAPTER_DOCUMENTS,
   PROJECT_METADATA,
 } from '@/data/mockProject';
@@ -67,6 +70,7 @@ interface PersistedLedgerState {
   members: TeamMember[];
   milestones: Milestone[];
   chapters: ChapterDocument[];
+  proofArtifacts: ProofArtifact[];
   activityLogs: AuditLogEntry[];
   peerSubmissions: Record<string, PeerTokenSubmission>;
   comprehensionResults: Record<string, ComprehensionResult>;
@@ -75,6 +79,17 @@ interface PersistedLedgerState {
   weightPreset: WeightPresetId;
   hasExecutedTakeover: boolean;
   hasSimulatedDiff: boolean;
+}
+
+export interface NewProofArtifactInput {
+  chapterId: string;
+  kind: ProofArtifactKind;
+  title: string;
+  description: string;
+  fileName?: string;
+  fileSizeLabel?: string;
+  url?: string;
+  previewDataUrl?: string;
 }
 
 export interface NewMilestoneInput {
@@ -95,6 +110,7 @@ interface LedgerContextValue {
   members: TeamMember[];
   milestones: Milestone[];
   chapters: ChapterDocument[];
+  proofArtifacts: ProofArtifact[];
   activityLogs: AuditLogEntry[];
   peerSubmissions: Record<string, PeerTokenSubmission>;
   activePeerTokens: PeerTokenSubmission;
@@ -124,6 +140,8 @@ interface LedgerContextValue {
   addDraftParagraph: (chapterId: string, content: string, wasLargePaste: boolean) => void;
   editDraftParagraph: (chapterId: string, paragraphId: string, newContent: string) => void;
   toggleRejectParagraph: (chapterId: string, paragraphId: string, reason: string) => void;
+  addProofArtifact: (input: NewProofArtifactInput) => void;
+  removeProofArtifact: (artifactId: string) => void;
   // Peer token actions (for active student reviewer)
   updatePeerAllocation: (recipientId: string, tokens: number) => void;
   updatePeerJustification: (recipientId: string, text: string) => void;
@@ -152,6 +170,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
   const [members, setMembers] = useState<TeamMember[]>(INITIAL_MEMBERS);
   const [milestones, setMilestones] = useState<Milestone[]>(INITIAL_MILESTONES);
   const [chapters, setChapters] = useState<ChapterDocument[]>(CHAPTER_DOCUMENTS);
+  const [proofArtifacts, setProofArtifacts] = useState<ProofArtifact[]>(INITIAL_PROOF_ARTIFACTS);
   const [activityLogs, setActivityLogs] = useState<AuditLogEntry[]>(INITIAL_ACTIVITY_LOGS);
   const [peerSubmissions, setPeerSubmissions] = useState<Record<string, PeerTokenSubmission>>(
     INITIAL_ALL_PEER_SUBMISSIONS
@@ -179,6 +198,8 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
             setMilestones(parsed.milestones);
           if (Array.isArray(parsed.chapters) && parsed.chapters.length > 0)
             setChapters(parsed.chapters);
+          if (Array.isArray(parsed.proofArtifacts))
+            setProofArtifacts(parsed.proofArtifacts);
           if (Array.isArray(parsed.activityLogs) && parsed.activityLogs.length > 0)
             setActivityLogs(parsed.activityLogs);
           if (parsed.peerSubmissions) setPeerSubmissions(parsed.peerSubmissions);
@@ -210,6 +231,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
         members,
         milestones,
         chapters,
+        proofArtifacts,
         activityLogs,
         peerSubmissions,
         comprehensionResults,
@@ -229,6 +251,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
     members,
     milestones,
     chapters,
+    proofArtifacts,
     activityLogs,
     peerSubmissions,
     comprehensionResults,
@@ -255,10 +278,10 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
     activeRole === 'lecturer'
       ? 'Course Lecturer'
       : activeMember
-      ? activeMember.role === 'LEADER'
-        ? `${activeMember.name} (Leader)`
-        : activeMember.name
-      : 'Andi Pratama (Leader)';
+        ? activeMember.role === 'LEADER'
+          ? `${activeMember.name} (Leader)`
+          : activeMember.name
+        : 'Andi Pratama (Leader)';
 
   const activeReviewerId = activeRole === 'lecturer' ? 'andi' : activeRole;
   const activePeerTokens =
@@ -337,12 +360,12 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
         prev.map((m) =>
           m.id === milestoneId
             ? {
-                ...m,
-                assigneeId: claimer.id,
-                status: 'TAKEN_OVER' as const,
-                dueDateLabel: `Taken over by ${claimer.shortName}`,
-                takenOverSummary: `Claimed by ${claimer.name}. +${m.weightPct}% weight transferred permanently.`,
-              }
+              ...m,
+              assigneeId: claimer.id,
+              status: 'TAKEN_OVER' as const,
+              dueDateLabel: `Taken over by ${claimer.shortName}`,
+              takenOverSummary: `Claimed by ${claimer.name}. +${m.weightPct}% weight transferred permanently.`,
+            }
             : m
         )
       );
@@ -416,8 +439,8 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
             (patch.status === 'OVERDUE'
               ? 'Past due (36h overdue)'
               : patch.status === 'COMPLETED'
-              ? 'Completed on time'
-              : m.dueDateLabel);
+                ? 'Completed on time'
+                : m.dueDateLabel);
           return {
             ...m,
             ...patch,
@@ -552,8 +575,8 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
           { [author.id]: wasLargePaste ? -4 : 1 },
           wasLargePaste && addedWords >= 60
             ? {
-                [author.id]: `${author.shortName} pasted a ${addedWords}-word block directly into the workspace; flagged for peer survival review.`,
-              }
+              [author.id]: `${author.shortName} pasted a ${addedWords}-word block directly into the workspace; flagged for peer survival review.`,
+            }
             : {}
         )
       );
@@ -609,11 +632,11 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
             paragraphs: ch.paragraphs.map((p) =>
               p.id === paragraphId
                 ? {
-                    ...p,
-                    content: trimmed,
-                    survivalLabel: `${diff.survivalRatioPct}% original words survived`,
-                    editedByName: editor.id !== p.authorId ? editor.name : p.editedByName,
-                  }
+                  ...p,
+                  content: trimmed,
+                  survivalLabel: `${diff.survivalRatioPct}% original words survived`,
+                  editedByName: editor.id !== p.authorId ? editor.name : p.editedByName,
+                }
                 : p
             ),
           };
@@ -656,15 +679,15 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
             paragraphs: ch.paragraphs.map((p) =>
               p.id === paragraphId
                 ? {
-                    ...p,
-                    isRejected: nextRejected,
-                    survivalLabel: nextRejected
-                      ? '0% survival (rejected in review)'
-                      : '100% survival (restored)',
-                    auditNote: nextRejected
-                      ? reason.trim() || `Rejected in peer review by ${activeActorLabel}.`
-                      : undefined,
-                  }
+                  ...p,
+                  isRejected: nextRejected,
+                  survivalLabel: nextRejected
+                    ? '0% survival (rejected in review)'
+                    : '100% survival (restored)',
+                  auditNote: nextRejected
+                    ? reason.trim() || `Rejected in peer review by ${activeActorLabel}.`
+                    : undefined,
+                }
                 : p
             ),
           };
@@ -690,6 +713,66 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       });
     },
     [chapters, activeActorLabel, appendAuditLog]
+  );
+
+  const addProofArtifact = useCallback(
+    (input: NewProofArtifactInput) => {
+      const trimmedTitle = input.title.trim();
+      if (!trimmedTitle) return;
+      const author = activeMember ?? members[0];
+      const artifact: ProofArtifact = {
+        id: `art-${Date.now().toString(36)}`,
+        chapterId: input.chapterId,
+        authorId: author.id,
+        authorName: author.name,
+        kind: input.kind,
+        title: trimmedTitle,
+        description:
+          input.description.trim() ||
+          (input.kind === 'FILE'
+            ? 'Uploaded supporting deliverable file.'
+            : 'Attached external repository or dataset link.'),
+        fileName: input.fileName,
+        fileSizeLabel: input.fileSizeLabel,
+        url: input.url?.trim(),
+        previewDataUrl: input.previewDataUrl,
+        createdAtLabel: 'Nov 19, 2026',
+      };
+
+      setProofArtifacts((prev) => [artifact, ...prev]);
+
+      appendAuditLog({
+        eventType: 'EVIDENCE_ATTACHED',
+        milestoneId: input.chapterId,
+        title: `Attached ${input.kind === 'FILE' ? 'file' : 'link'} proof to ${input.chapterId.toUpperCase()}: ${trimmedTitle}`,
+        initiatorName: activeActorLabel,
+        outcomeLabel:
+          input.kind === 'FILE'
+            ? `${input.fileName ?? 'file'} (${input.fileSizeLabel ?? 'local'})`
+            : 'External proof link verified',
+        weightTransferred: 0,
+        timestampLabel: 'Nov 19, 2026, live audit',
+      });
+    },
+    [activeMember, members, activeActorLabel, appendAuditLog]
+  );
+
+  const removeProofArtifact = useCallback(
+    (artifactId: string) => {
+      const target = proofArtifacts.find((a) => a.id === artifactId);
+      if (!target) return;
+      setProofArtifacts((prev) => prev.filter((a) => a.id !== artifactId));
+      appendAuditLog({
+        eventType: 'EVIDENCE_ATTACHED',
+        milestoneId: target.chapterId,
+        title: `Removed proof artifact from ${target.chapterId.toUpperCase()}: ${target.title}`,
+        initiatorName: activeActorLabel,
+        outcomeLabel: 'Artifact detached from ledger',
+        weightTransferred: 0,
+        timestampLabel: 'Nov 19, 2026, live audit',
+      });
+    },
+    [proofArtifacts, activeActorLabel, appendAuditLog]
   );
 
   // --- PEER TOKEN ACTIONS ---
@@ -908,6 +991,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
     setMembers(INITIAL_MEMBERS);
     setMilestones(INITIAL_MILESTONES);
     setChapters(CHAPTER_DOCUMENTS);
+    setProofArtifacts(INITIAL_PROOF_ARTIFACTS);
     setActivityLogs(INITIAL_ACTIVITY_LOGS);
     setPeerSubmissions(INITIAL_ALL_PEER_SUBMISSIONS);
     setComprehensionResults(INITIAL_COMPREHENSION_RESULTS);
@@ -929,6 +1013,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       members,
       milestones,
       chapters,
+      proofArtifacts,
       activityLogs,
       peerSubmissions,
       activePeerTokens,
@@ -953,6 +1038,8 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       addDraftParagraph,
       editDraftParagraph,
       toggleRejectParagraph,
+      addProofArtifact,
+      removeProofArtifact,
       updatePeerAllocation,
       updatePeerJustification,
       autoBalancePeerTokens,
@@ -974,6 +1061,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       members,
       milestones,
       chapters,
+      proofArtifacts,
       activityLogs,
       peerSubmissions,
       activePeerTokens,
@@ -997,6 +1085,8 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       addDraftParagraph,
       editDraftParagraph,
       toggleRejectParagraph,
+      addProofArtifact,
+      removeProofArtifact,
       updatePeerAllocation,
       updatePeerJustification,
       autoBalancePeerTokens,

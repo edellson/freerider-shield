@@ -13,6 +13,7 @@ export type AuditEventType =
   | 'MILESTONE_UPDATED'
   | 'REVISION_DIFF'
   | 'DRAFT_EDIT'
+  | 'EVIDENCE_ATTACHED'
   | 'TOKEN_SPLIT'
   | 'COMPREHENSION_PASS'
   | 'COMPREHENSION_FAIL'
@@ -104,6 +105,23 @@ export interface DocumentParagraph {
   onlyAfterDiff?: boolean;
   wasLargePaste?: boolean;
   editedByName?: string;
+}
+
+export type ProofArtifactKind = 'FILE' | 'LINK';
+
+export interface ProofArtifact {
+  id: string;
+  chapterId: string;
+  authorId: string;
+  authorName: string;
+  kind: ProofArtifactKind;
+  title: string;
+  description: string;
+  fileName?: string;
+  fileSizeLabel?: string;
+  url?: string;
+  previewDataUrl?: string;
+  createdAtLabel: string;
 }
 
 export interface ChapterDocument {

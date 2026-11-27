@@ -28,6 +28,7 @@ export default function LecturerReceiptView() {
     hasExecutedTakeover,
     members,
     milestones,
+    proofArtifacts,
     peerSubmissions,
     comprehensionResults,
     activityLogs,
@@ -105,6 +106,7 @@ export default function LecturerReceiptView() {
         flags: b.flags,
       })),
       milestones,
+      proofArtifacts,
       activityLogs,
     };
 
@@ -338,6 +340,9 @@ export default function LecturerReceiptView() {
                     };
                   });
                 const quizRecord = comprehensionResults[item.member.id];
+                const memberArtifacts = proofArtifacts.filter(
+                  (a) => a.authorId === item.member.id
+                );
 
                 return (
                   <React.Fragment key={item.member.id}>
@@ -492,6 +497,39 @@ export default function LecturerReceiptView() {
                                   </p>
                                 )}
                               </div>
+                            </div>
+
+                            {/* Supporting Proof Artifacts Attached by This Student */}
+                            <div
+                              className="flex flex-col gap-2 pt-4 text-xs"
+                              style={{ borderTop: 'var(--rule-hair) solid var(--color-rule)' }}
+                            >
+                              <span className="font-medium text-sm">
+                                Supporting proof artifacts ({memberArtifacts.length})
+                              </span>
+                              {memberArtifacts.length > 0 ? (
+                                <div className="flex flex-col gap-1.5">
+                                  {memberArtifacts.map((art) => (
+                                    <div
+                                      key={art.id}
+                                      className="flex flex-wrap items-baseline justify-between gap-2"
+                                    >
+                                      <span className="font-medium">
+                                        [{art.chapterId.toUpperCase()}] {art.title}
+                                      </span>
+                                      <span className="num" style={{ color: 'var(--color-muted)' }}>
+                                        {art.kind === 'FILE'
+                                          ? `${art.fileName ?? 'file'} (${art.fileSizeLabel ?? 'local'})`
+                                          : art.url}
+                                      </span>
+                                    </div>
+                                  ))}
+                                </div>
+                              ) : (
+                                <p style={{ color: 'var(--color-muted)' }}>
+                                  No supporting files or external links attached by this student.
+                                </p>
+                              )}
                             </div>
 
                             {/* Lecturer Human-in-the-Loop Override Control */}
