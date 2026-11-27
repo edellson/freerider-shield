@@ -1,0 +1,115 @@
+:root {
+  color-scheme: light;
+
+  /* Spacing scale */
+  --space-3xs: 2px;
+  --space-2xs: 4px;
+  --space-xs: 8px;
+  --space-sm: 12px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 40px;
+  --space-2xl: 64px;
+  --space-3xl: 96px;
+  --space-4xl: 144px;
+
+  /* App-scope fixed type scale (1.2 ratio) */
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.2rem;
+  --text-xl: 1.44rem;
+  --text-2xl: 1.728rem;
+  --text-3xl: 2.074rem;
+  --text-display-s: 2rem;
+  --text-display: 2.25rem;
+  --text-section: 1.2rem;
+  --text-title: 1rem;
+  --text-lead: 1rem;
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-micro: 120ms;
+  --dur-short: 220ms;
+  --dur-long: 420ms;
+
+  /* Layout */
+  --container: 1360px;
+  --gutter: 40px;
+  --gap-columns: 32px;
+  --banner-height: 64px;
+  --z-base: 1;
+  --z-raised: 10;
+  --z-dropdown: 100;
+  --z-sticky: 200;
+  --z-sticky-nav: 300;
+  --z-modal: 400;
+  --z-toast: 500;
+  --z-tooltip: 600;
+
+  /* Loom (ecru) material palette in OKLCH */
+  --color-paper: oklch(95.5% 0.014 85);
+  --color-paper-2: oklch(92% 0.022 84);
+  --color-paper-3: oklch(87% 0.028 82);
+  --color-ink: oklch(21% 0.012 60);
+  --color-ink-2: oklch(31% 0.012 60);
+  --color-muted: oklch(44% 0.014 62);
+  --color-rule: oklch(82% 0.022 84);
+  --color-rule-ink: oklch(21% 0.012 60);
+
+  /* Dyed deep indigo accent */
+  --color-accent: oklch(34% 0.115 267);
+  --color-accent-2: oklch(43% 0.125 267);
+  --color-accent-ink: oklch(95.5% 0.014 85);
+  --color-focus: oklch(43% 0.15 267);
+
+  /* Semantic ledger states harmonized with ecru paper */
+  --color-success: oklch(39% 0.11 154);
+  --color-success-bg: oklch(91.5% 0.028 150);
+  --color-warning: oklch(45% 0.12 72);
+  --color-warning-bg: oklch(91.5% 0.04 80);
+  --color-error: oklch(46% 0.175 26);
+  --color-error-2: oklch(39% 0.175 26);
+  --color-error-bg: oklch(92.5% 0.032 28);
+  --color-error-ink: oklch(96.5% 0.012 85);
+  --color-backdrop: oklch(18% 0.014 60 / 0.54);
+
+  /* Archival author-provenance inks (View 2 Draft Workspace) */
+  --color-author-andi: oklch(34% 0.115 267);
+  --color-author-andi-bg: oklch(92.5% 0.02 264);
+  --color-author-budi: oklch(39% 0.11 154);
+  --color-author-budi-bg: oklch(92.5% 0.024 152);
+  --color-author-citra: oklch(41% 0.11 304);
+  --color-author-citra-bg: oklch(92.5% 0.022 302);
+  --color-author-dodi: oklch(46% 0.175 26);
+  --color-author-dodi-bg: oklch(92.5% 0.03 28);
+
+  /* Typography */
+  --font-display: var(--font-caslon), "Libre Caslon Display", Georgia, serif;
+  --font-body: var(--font-hanken), "Hanken Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --font-outlier: var(--font-dm-mono), "DM Mono", ui-monospace, monospace;
+
+  /* Loom square geometry & rules */
+  --radius-card: 0px;
+  --radius-pill: 0px;
+  --rule-hair: 1px;
+  --rule-ink: 2px;
+  --shadow-card: none;
+  --tracking-display: -0.01em;
+  --display-weight: 400;
+}
+
+@media (max-width: 60rem) {
+  :root {
+    --gutter: 24px;
+  }
+}
+
+@media (max-width: 40rem) {
+  :root {
+    --gutter: 16px;
+    --text-display: 2rem;
+  }
+}
