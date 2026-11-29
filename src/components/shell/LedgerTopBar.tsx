@@ -57,6 +57,23 @@ export default function LedgerTopBar() {
       <header className="ledger-header">
         <div className="ledger-container ledger-header-inner">
           <Link href="/" className="ledger-brand" aria-label="FreeRider Shield home">
+            <svg
+              viewBox="0 0 512 512"
+              width="28"
+              height="28"
+              aria-hidden="true"
+              style={{ flexShrink: 0, display: 'block' }}
+            >
+              <path
+                d="M108 88 H348 C348 144 302 184 246 184 H184 V246 H276 C276 296 238 332 184 332 V428 C134 396 108 342 108 268 Z"
+                fill="var(--color-ink)"
+              />
+              <path
+                d="M404 126 V268 C404 358 340 416 256 446 C238 440 222 432 208 424 V356 C276 350 326 306 326 238 V196 C374 186 404 158 404 126 Z"
+                fill="var(--color-accent)"
+              />
+              <circle cx="366" cy="116" r="24" fill="var(--color-warning)" />
+            </svg>
             <span className="ledger-wordmark">FreeRider Shield</span>
           </Link>
 
